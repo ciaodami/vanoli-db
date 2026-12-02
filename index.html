@@ -697,20 +697,21 @@ function _namesCoach(){const s=[];allMatches().forEach(m=>{if(m.coach_v)s.push(m
 function _namesClub(){const s=[];allMatches().forEach(m=>s.push(m.side==='home'?m.away:m.home));if(typeof STATS!=='undefined'&&STATS.oppclub)Object.keys(STATS.oppclub).forEach(c=>s.push(c));return _uniqSort(s);}
 function _namesVenue(){const s=allMatches().map(m=>m.venue);Object.keys(VENUE_CITY).forEach(v=>s.push(v));return _uniqSort(s);}
 function _namesPlayer(){return _uniqSort(allPersons().filter(p=>roleset(p).includes('player')).map(p=>ckey(p)));}
-function attachAC(id,names,multi){const inp=document.getElementById(id);if(!inp||inp._ac)return;inp._ac=1;let box=null,items=[],sel=-1;
- inp.setAttribute('autocomplete','off');
+let _acBox=null;
+function _acGet(){if(!_acBox){_acBox=document.createElement('div');_acBox.className='acbox';document.body.appendChild(_acBox);_acBox.addEventListener('mousedown',e=>{const it=e.target.closest('.acitem');if(it&&_acBox._pick){_acBox._pick(+it.dataset.i);e.preventDefault();}});}return _acBox;}
+function attachAC(id,names,multi){const inp=document.getElementById(id);if(!inp||inp._ac)return;inp._ac=1;inp.setAttribute('autocomplete','off');let items=[],sel=-1;
  const tok=()=>{const v=inp.value;if(!multi)return v.trim();const i=v.lastIndexOf(',');return v.slice(i+1).trim();};
- const place=()=>{const r=inp.getBoundingClientRect();box.style.left=r.left+'px';box.style.top=(r.bottom+2)+'px';box.style.minWidth=r.width+'px';};
- const upd=()=>{if(box)[...box.children].forEach((c,i)=>c.classList.toggle('on',i===sel));};
- const hide=()=>{if(box)box.style.display='none';sel=-1;};
- const pick=(n)=>{if(multi){const v=inp.value,i=v.lastIndexOf(',');inp.value=(i<0?'':v.slice(0,i+1)+' ')+n+', ';}else inp.value=n;hide();inp.focus();};
+ const place=(b)=>{const r=inp.getBoundingClientRect();b.style.left=r.left+'px';b.style.top=(r.bottom+2)+'px';b.style.minWidth=r.width+'px';};
+ const vis=()=>!!(_acBox&&_acBox._owner===inp&&_acBox.style.display==='block');
+ const upd=()=>{if(vis())[..._acBox.children].forEach((c,i)=>c.classList.toggle('on',i===sel));};
+ const hide=()=>{if(_acBox&&_acBox._owner===inp)_acBox.style.display='none';sel=-1;};
+ const pick=(i)=>{const n=items[i];if(n==null)return;if(multi){const v=inp.value,j=v.lastIndexOf(',');inp.value=(j<0?'':v.slice(0,j+1)+' ')+n+', ';}else inp.value=n;hide();inp.focus();};
  const show=()=>{const t=tok().toLowerCase();if(t.length<1){hide();return;}items=names.filter(n=>n.toLowerCase().includes(t)&&n.toLowerCase()!==t).slice(0,10);if(!items.length){hide();return;}
-   if(!box){box=document.createElement('div');box.className='acbox';document.body.appendChild(box);box.addEventListener('mousedown',e=>{const it=e.target.closest('.acitem');if(it){pick(items[+it.dataset.i]);e.preventDefault();}});}
-   box.innerHTML=items.map((n,i)=>`<div class="acitem${i===sel?' on':''}" data-i="${i}">${esc(n)}</div>`).join('');box.style.display='block';place();};
+   const b=_acGet();b._owner=inp;b._pick=pick;b.innerHTML=items.map((n,i)=>`<div class="acitem${i===sel?' on':''}" data-i="${i}">${esc(n)}</div>`).join('');b.style.display='block';place(b);};
  inp.addEventListener('input',()=>{sel=-1;show();});
- inp.addEventListener('keydown',e=>{if(!box||box.style.display==='none')return;if(e.key==='ArrowDown'){sel=(sel+1)%items.length;upd();e.preventDefault();}else if(e.key==='ArrowUp'){sel=(sel-1+items.length)%items.length;upd();e.preventDefault();}else if(e.key==='Enter'&&sel>=0){pick(items[sel]);e.preventDefault();}else if(e.key==='Escape')hide();});
+ inp.addEventListener('keydown',e=>{if(!vis())return;if(e.key==='ArrowDown'){sel=(sel+1)%items.length;upd();e.preventDefault();}else if(e.key==='ArrowUp'){sel=(sel-1+items.length)%items.length;upd();e.preventDefault();}else if(e.key==='Enter'&&sel>=0){pick(sel);e.preventDefault();}else if(e.key==='Escape')hide();});
  inp.addEventListener('blur',()=>setTimeout(hide,180));
- window.addEventListener('scroll',()=>{if(box&&box.style.display==='block')place();},true);}
+ window.addEventListener('scroll',()=>{if(vis())place(_acBox);},true);}
 function wireMatchAC(p){attachAC(p+'coach_v',_namesCoach(),false);attachAC(p+'coach_o',_namesCoach(),false);attachAC(p+'refs',_namesRef(),true);attachAC(p+'venue',_namesVenue(),false);attachAC(p+'opp',_namesClub(),false);}
 // ---------- MATCH DETAIL ----------
 async function viewMatch(id){const m=match(id);if(!m){nav('matches');return;}const D=detailOf(m);
