@@ -176,6 +176,9 @@ tbody tr:hover{background:#f6f9fe}tr.clk{cursor:pointer}
 .splitbtns{display:flex;gap:6px;margin-bottom:10px;flex-wrap:wrap}
 .sbtn{padding:5px 12px;border-radius:8px;border:1px solid var(--line);background:#fff;cursor:pointer;font-size:12px;font-weight:600;color:var(--inkmut)}
 .sbtn.on{background:var(--navy2);color:#fff;border-color:var(--navy2)}
+.acbox{position:fixed;z-index:4000;background:#fff;border:1px solid var(--line);border-radius:8px;box-shadow:0 10px 26px rgba(15,41,82,.16);max-height:244px;overflow:auto;font-size:13px;display:none}
+.acitem{padding:7px 11px;cursor:pointer;white-space:nowrap;color:var(--navy2)}
+.acitem.on,.acitem:hover{background:var(--blue2);color:#fff}
 .chartrow{display:flex;gap:14px;flex-wrap:wrap;margin-top:12px}
 .chartcard{flex:1;min-width:230px;max-width:360px;background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px}
 .chartcard .ct{font-size:11.5px;color:var(--inkmut);text-transform:uppercase;letter-spacing:.4px;margin-bottom:8px;text-align:center}
@@ -687,6 +690,28 @@ function venueFull(m){const v=((m&&m.venue)||'').trim();if(!v)return '';const c=
 function coachPerson(name){if(!name)return null;return allPersons().find(p=>roleset(p).includes('coach')&&ckey(p)===name)||null;}
 function coachLink(name){if(!name)return '—';const p=coachPerson(name);return p?`<a onclick="nav('person',{id:'${p.id}'})" style="color:inherit;text-decoration:underline;text-underline-offset:2px;cursor:pointer">${esc(name)}</a>`:esc(name);}
 function matchCoaches(m){return {home:m.side==='home'?m.coach_v:m.coach_o, away:m.side==='home'?m.coach_o:m.coach_v};}
+// ---------- autocomplete nomi (riutilizzabile su qualsiasi campo) ----------
+function _uniqSort(arr){return [...new Set(arr.filter(Boolean).map(s=>String(s).trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'it'));}
+function _namesRef(){const s=[];allMatches().forEach(m=>(m.refs||[]).forEach(r=>s.push(r)));allPersons().forEach(p=>{if(roleset(p).includes('referee'))s.push(ckey(p));});return _uniqSort(s);}
+function _namesCoach(){const s=[];allMatches().forEach(m=>{if(m.coach_v)s.push(m.coach_v);if(m.coach_o)s.push(m.coach_o);});allPersons().forEach(p=>{if(roleset(p).includes('coach'))s.push(ckey(p));});return _uniqSort(s);}
+function _namesClub(){const s=[];allMatches().forEach(m=>s.push(m.side==='home'?m.away:m.home));if(typeof STATS!=='undefined'&&STATS.oppclub)Object.keys(STATS.oppclub).forEach(c=>s.push(c));return _uniqSort(s);}
+function _namesVenue(){const s=allMatches().map(m=>m.venue);Object.keys(VENUE_CITY).forEach(v=>s.push(v));return _uniqSort(s);}
+function _namesPlayer(){return _uniqSort(allPersons().filter(p=>roleset(p).includes('player')).map(p=>ckey(p)));}
+function attachAC(id,names,multi){const inp=document.getElementById(id);if(!inp||inp._ac)return;inp._ac=1;let box=null,items=[],sel=-1;
+ inp.setAttribute('autocomplete','off');
+ const tok=()=>{const v=inp.value;if(!multi)return v.trim();const i=v.lastIndexOf(',');return v.slice(i+1).trim();};
+ const place=()=>{const r=inp.getBoundingClientRect();box.style.left=r.left+'px';box.style.top=(r.bottom+2)+'px';box.style.minWidth=r.width+'px';};
+ const upd=()=>{if(box)[...box.children].forEach((c,i)=>c.classList.toggle('on',i===sel));};
+ const hide=()=>{if(box)box.style.display='none';sel=-1;};
+ const pick=(n)=>{if(multi){const v=inp.value,i=v.lastIndexOf(',');inp.value=(i<0?'':v.slice(0,i+1)+' ')+n+', ';}else inp.value=n;hide();inp.focus();};
+ const show=()=>{const t=tok().toLowerCase();if(t.length<1){hide();return;}items=names.filter(n=>n.toLowerCase().includes(t)&&n.toLowerCase()!==t).slice(0,10);if(!items.length){hide();return;}
+   if(!box){box=document.createElement('div');box.className='acbox';document.body.appendChild(box);box.addEventListener('mousedown',e=>{const it=e.target.closest('.acitem');if(it){pick(items[+it.dataset.i]);e.preventDefault();}});}
+   box.innerHTML=items.map((n,i)=>`<div class="acitem${i===sel?' on':''}" data-i="${i}">${esc(n)}</div>`).join('');box.style.display='block';place();};
+ inp.addEventListener('input',()=>{sel=-1;show();});
+ inp.addEventListener('keydown',e=>{if(!box||box.style.display==='none')return;if(e.key==='ArrowDown'){sel=(sel+1)%items.length;upd();e.preventDefault();}else if(e.key==='ArrowUp'){sel=(sel-1+items.length)%items.length;upd();e.preventDefault();}else if(e.key==='Enter'&&sel>=0){pick(items[sel]);e.preventDefault();}else if(e.key==='Escape')hide();});
+ inp.addEventListener('blur',()=>setTimeout(hide,180));
+ window.addEventListener('scroll',()=>{if(box&&box.style.display==='block')place();},true);}
+function wireMatchAC(p){attachAC(p+'coach_v',_namesCoach(),false);attachAC(p+'coach_o',_namesCoach(),false);attachAC(p+'refs',_namesRef(),true);attachAC(p+'venue',_namesVenue(),false);attachAC(p+'opp',_namesClub(),false);}
 // ---------- MATCH DETAIL ----------
 async function viewMatch(id){const m=match(id);if(!m){nav('matches');return;}const D=detailOf(m);
  const winner=(m.hs==null||m.vs==null)?'':(m.hs>m.vs?'h':'v');
@@ -977,7 +1002,7 @@ window.editMatch=function(id){const m=match(id);const box=document.getElementByI
    `<div class="f" style="grid-column:1/-1"><span class="k">Fonte ufficiale (URL) ${matchSource(m)&&!m.source?`· auto: <a href="${esc(matchSource(m))}" target="_blank" style="color:var(--blue2)">legabasket</a>`:''}</span><input id="m_source" value="${esc(m.source||'')}" placeholder="${esc(matchSource(m)||'https://…')}"></div>`+
    `<div class="f" style="grid-column:1/-1"><span class="k">Nota</span><input id="m_note" value="${esc(m.note||'')}"></div>`+
    `</div><div class="editrow"><button class="btn g" onclick="saveMatch('${id}')">Salva</button><button class="btn ghost" onclick="viewMatch('${id}')">Annulla</button>${(overlay.matches[id]&&overlay.matches[id].__new)?`<button class="btn ghost" style="color:#b33" onclick="delMatch('${id}')">Elimina partita</button>`:''}</div>
-   <div class="small">La denominazione e il logo dell'avversaria si modificano dalla pagina <b>Squadre Avversarie</b> (per stagione). Il tabellino si modifica col pulsante <b>✎ Tabellino</b>.</div></div></div>`;box.scrollIntoView({block:'nearest'});};
+   <div class="small">La denominazione e il logo dell'avversaria si modificano dalla pagina <b>Squadre Avversarie</b> (per stagione). Il tabellino si modifica col pulsante <b>✎ Tabellino</b>.</div></div></div>`;box.scrollIntoView({block:'nearest'});wireMatchAC('m_');};
 window.saveMatch=function(id){const g=k=>{const e=$('#m_'+k);return e?e.value:undefined;};const m=match(id);
  const refs=(g('refs')||'').split(',').map(s=>s.trim()).filter(Boolean);
  const hs=(g('hs')!==''&&g('hs')!=null)?+g('hs'):null,vs=(g('vs')!==''&&g('vs')!=null)?+g('vs'):null;
@@ -999,7 +1024,7 @@ window.addMatch=function(sid){const s=season(sid);const box=document.getElementB
   inp('Data (AAAA-MM-GG)','date','','',"2005-10-16")+inp('Ora','time','')+
   inp('Punti Vanoli','vanpts','','number')+inp('Punti avversario','opppts','','number')+
   inp('Palazzetto','venue','')+
-  `</div><div class="editrow"><button class="btn g" onclick="saveNewMatch('${sid}')">Crea partita</button><button class="btn ghost" onclick="document.getElementById('matchadd').innerHTML=''">Annulla</button></div><div class="small">Dopo la creazione inserisci il tabellino con <b>✎ Tabellino</b>.</div></div>`;box.scrollIntoView({block:'nearest'});};
+  `</div><div class="editrow"><button class="btn g" onclick="saveNewMatch('${sid}')">Crea partita</button><button class="btn ghost" onclick="document.getElementById('matchadd').innerHTML=''">Annulla</button></div><div class="small">Dopo la creazione inserisci il tabellino con <b>✎ Tabellino</b>.</div></div>`;box.scrollIntoView({block:'nearest'});wireMatchAC('nm_');};
 window.saveNewMatch=function(sid){const s=season(sid);const g=k=>{const e=document.getElementById('nm_'+k);return e?e.value.trim():'';};
  const opp=g('opp');if(!opp){alert("Inserisci il nome dell'avversario.");return;}
  const side=g('side')||'home';let comp=g('comp');if(comp==='__free'){comp=prompt('Nome competizione:')||(s.competitions[0]||{}).name||'';}
